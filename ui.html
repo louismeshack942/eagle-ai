@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>EAGLE AI</title>
+</head>
+
+<body style="font-family:Arial;max-width:900px;margin:40px auto;">
+
+<h1>EAGLE AI DASHBOARD</h1>
+
+<h2>Login</h2>
+<input id="userId" placeholder="Enter username" style="width:100%;padding:8px">
+<br><br>
+<button onclick="login()">Login</button>
+
+<p id="status"></p>
+
+<hr>
+
+<h2>Add Product</h2>
+<input id="name" placeholder="Name"><br><br>
+<input id="price" placeholder="Price"><br><br>
+<input id="desc" placeholder="Description"><br><br>
+<button onclick="add()">Add Product</button>
+
+<hr>
+
+<h2>Products</h2>
+<button onclick="load()">Load Products</button>
+<pre id="products"></pre>
+
+<hr>
+
+<h2>AI Chat</h2>
+<textarea id="msg" style="width:100%;height:100px;"></textarea><br><br>
+<button onclick="chat()">Send</button>
+
+<pre id="reply"></pre>
+
+<hr>
+
+<h2>Upgrade</h2>
+async function upgrade(){
+  try {
+    const confirmPay = confirm("Upgrade to PRO for $9/month?");
+    if (!confirmPay) return;
+
+    const r = await fetch(API + "/upgrade", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        userId:getUserId()
+      })
+    });
+
+    const d = await r.json();
+
+    if (d.error) {
+      alert(d.error);
+    } else {
+      alert("✅ Payment successful! You are now PRO");
+    }
+
+  } catch (err) {
+    alert("Upgrade error: " + err.message);
+  }
+}
+
+
+  <script>
+
+const API = "http://192.168.100.251:3000"; // keep your IP
+
+let currentUser = "";
+
+// LOGIN
+async function login(){
+  try {
+    console.log("Login clicked");
+
+    const id = document.getElementById("userId").value;
+
+    const r = await fetch(API + "/login", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ userId:id })
+    });
+
+    const d = await r.json();
+
+    currentUser = d.userId;
+    status.innerText = "Logged in as: " + currentUser;
+
+  } catch (err) {
+    alert("Login error: " + err.message);
+  }
+}
+
+function getUserId(){
+  if (!currentUser) {
+    alert("Please login first");
+    throw new Error("No user");
+  }
+  return currentUser;
+}
+
+// ADD PRODUCT
+async function add(){
+  try {
+    await fetch(API + "/add-product", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        userId:getUserId(),
+        name:name.value,
+        price:price.value,
+        description:desc.value
+      })
+    });
+
+    alert("Product added");
+
+  } catch (err) {
+    alert("Add error: " + err.message);
+  }
+}
+
+// LOAD PRODUCTS
+async function load(){
+  try {
+    const r = await fetch(API + "/products?userId=" + getUserId());
+    const d = await r.json();
+    products.innerText = JSON.stringify(d,null,2);
+
+  } catch (err) {
+    alert("Load error: " + err.message);
+  }
+}
+
+// CHAT
+async function chat(){
+  try {
+    const r = await fetch(API + "/chat", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        userId:getUserId(),
+        message:msg.value
+      })
+    });
+
+    const d = await r.json();
+    reply.innerText = d.reply;
+
+  } catch (err) {
+    alert("Chat error: " + err.message);
+  }
+}
+
+// UPGRADE
+async function upgrade(){
+  try {
+    await fetch(API + "/upgrade", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        userId:getUserId()
+      })
+    });
+
+    alert("Upgraded to PRO");
+
+  } catch (err) {
+    alert("Upgrade error: " + err.message);
+  }
+}
+
+</script>
+<html>
