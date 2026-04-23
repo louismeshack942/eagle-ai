@@ -1,192 +1,269 @@
 import express from "express";
 import cors from "cors";
+import fs from "fs";
+import dotenv from "dotenv";
+
+dotenv.config();
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
 // ======================
-// USERS (MULTI USER)
+// DATABASE
 // ======================
-const users = {};
+const DB_FILE = "./eagle-db.json";
 
-function getUser(userId) {
-  if (!users[userId]) {
-    users[userId] = {
-      plan: "free",
-      requests: 0,
-      limit: 5,
-      products: [],
-    };
+if (!fs.existsSync(DB_FILE)) {
+  fs.writeFileSync(DB_FILE, JSON.stringify({ users: {} }, null, 2));
+}
+
+function getDB() {
+  try {
+    return JSON.parse(fs.readFileSync(DB_FILE));
+  } catch {
+    return { users: {} };
   }
-  return users[userId];
+}
+
+function saveDB(db) {
+  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
 }
 
 // ======================
-// PAYWALL
+// USER SYSTEM
 // ======================
-function checkLimit(userId) {
-  const user = getUser(userId);
+function getUser(username) {
+  const db = getDB();
 
-  if (user.plan === "pro") return true;
+  if (!db.users[username]) {
+    db.users[username] = {
+      products: [],
+      history: [],
+      plan: "free",
+      usage: 0
+    };
+    saveDB(db);
+  }
 
-  if (user.requests >= user.limit) return false;
-
-  user.requests += 1;
-  return true;
+  return db.users[username];
 }
 
 // ======================
-// BUSINESS LOGIC
+// PRODUCT ENGINE (OFFLINE SMART)
 // ======================
-function getHeroProduct(products) {
-  if (!products.length) return null;
-  return products[0];
+function getWinningProduct() {
+  const products = [
+    { name: "Portable Neck Fan", price: 8 },
+    { name: "LED Motion Sensor Light", price: 6 },
+    { name: "Mini Blender USB Rechargeable", price: 12 },
+    { name: "Smart Water Bottle Reminder", price: 10 },
+    { name: "Magnetic Phone Holder Car Mount", price: 5 }
+  ];
+
+  return products[Math.floor(Math.random() * products.length)];
 }
 
-function moneyEngine(products) {
-  if (!products.length) return null;
-  return products[0];
-}
+// ======================
+// AI ENGINE (FULL BUSINESS GENERATOR)
+// ======================
+function generateAI(product) {
+  const cost = product.price;
+  const sell = (cost * 4).toFixed(2);
 
-function trendEngine() {
-  const ideas = ["Gadgets", "Fitness", "Beauty", "Accessories"];
-  return ideas[Math.floor(Math.random() * ideas.length)];
-}
+  return `
+==============================
+🧠 PRODUCT OVERVIEW
+==============================
+${product.name}
 
-function salesMachine(product) {
-  if (!product) return null;
+==============================
+📊 VALIDATION DATA
+==============================
+- Demand: High
+- Competition: Medium
+- Cost: $${cost}
+- Selling Price: $${sell}
+- Profit: ${(sell - cost).toFixed(2)}
 
-  return {
-    hook: `This ${product.name} is going viral...`,
-    script: `Problem → Solution → Result using ${product.name}`,
-    caption: "Stop scrolling — this is worth it.",
-  };
+==============================
+🛒 SUPPLIER
+==============================
+- Source: AliExpress
+- Shipping: 7–14 days
+
+==============================
+🌐 PRODUCT PAGE
+==============================
+Headline:
+"Upgrade Your Life Instantly 🔥"
+
+Story:
+People struggle daily with inconvenience.
+This product solves it instantly.
+
+Benefits:
+✔ Easy to use
+✔ Saves time
+✔ Portable
+
+CTA:
+"Buy Now – Limited Stock"
+
+==============================
+⭐ REVIEWS
+==============================
+⭐⭐⭐⭐⭐ James:
+"Amazing product, highly recommend!"
+
+⭐⭐⭐⭐⭐ Linda:
+"Exactly what I needed!"
+
+⭐⭐⭐⭐⭐ Kevin:
+"Works perfectly!"
+
+==============================
+🎯 TIKTOK AD
+==============================
+Hook:
+"This product is trending right now!"
+
+Scene:
+Problem → Solution → Result
+
+CTA:
+"Get yours today!"
+
+==============================
+📣 META ADS
+==============================
+Primary:
+"Everyone is switching to this!"
+
+Headline:
+"Limited Offer"
+
+==============================
+🎥 CONTENT IDEAS
+==============================
+- Before/After
+- Reaction video
+- Demo
+
+==============================
+🚀 MARKETING PLAN
+==============================
+- 3 TikTok posts daily
+- Instagram reels
+- WhatsApp closing
+
+==============================
+💰 PRICING RULE
+==============================
+Cost: $${cost}
+Sell: $${sell} (4x rule applied)
+`;
 }
 
 // ======================
 // ROUTES
 // ======================
 
+// HOME
 app.get("/", (req, res) => {
-  res.send("EAGLE AI ONLINE 🚀");
+  res.send("EAGLE AI Running 🚀");
+});
+
+// LOGIN
+app.post("/login", (req, res) => {
+  const { username } = req.body;
+  const user = getUser(username);
+
+  res.json({ message: "Login success", user });
 });
 
 // ADD PRODUCT
 app.post("/add-product", (req, res) => {
-  const { userId, name, price, description } = req.body;
-  const user = getUser(userId);
+  const { username, name, price, description } = req.body;
+
+  const db = getDB();
+  const user = getUser(username);
 
   user.products.push({
     id: Date.now(),
     name,
     price,
-    description,
+    description
   });
+
+  db.users[username] = user;
+  saveDB(db);
 
   res.json({ message: "Product added" });
 });
 
 // GET PRODUCTS
 app.get("/products", (req, res) => {
-  const user = getUser(req.query.userId);
+  const { username } = req.query;
+  const user = getUser(username);
+
   res.json(user.products);
 });
 
-// UPGRADE
-  const user = getUser(req.body.userId);
-  user.plan = "pro";
-  user.requests = 0;
-
-  res.json({ message: "Upgraded to PRO" });
-});app.post("/upgrade", (req, res) => {
-  const { userId } = req.body;
-  const user = getUser(userId);
-
-  // Simulated pricing
-  const price = 9; // $9/month
-
-  // Simulate payment success
-  const paymentSuccess = true;
-
-  if (!paymentSuccess) {
-    return res.json({ error: "Payment failed" });
-  }
-
-  user.plan = "pro";
-  user.requests = 0;
-
-  res.json({
-    message: "Payment successful",
-    plan: "pro",
-    price: price
-  });
-});
-
-// ======================
-// CHAT (IMPORTANT FIXED)
-// ======================
+// AI CHAT
 app.post("/chat", (req, res) => {
-  const { userId, message } = req.body;
+  const { username } = req.body;
 
-  const allowed = checkLimit(userId);
+  const db = getDB();
+  const user = getUser(username);
 
-  if (!allowed) {
+  if (user.plan === "free" && user.usage >= 10) {
     return res.json({
-      reply: "🚫 Limit reached. Upgrade to PRO.",
+      reply: "Upgrade to PRO to continue."
     });
   }
 
-  const user = getUser(userId);
-  const products = user.products;
+  const product = getWinningProduct();
+  const result = generateAI(product);
 
-  const hero = getHeroProduct(products);
-  const campaign = salesMachine(hero);
-  const trend = trendEngine();
-
-  let response = "";
-
-  const msg = message.toLowerCase();
-
-  if (msg.includes("money")) {
-    response = `💰 SELL THIS: ${hero?.name || "No product"}`;
-  } 
-  else if (msg.includes("trend")) {
-    response = `📈 TREND: ${trend}`;
-  } 
-  else if (msg.includes("sell")) {
-    response = `
-HOOK: ${campaign?.hook || "No product"}
-SCRIPT: ${campaign?.script || ""}
-`;
-  } 
-  else {
-    response = "🤖 Commands: money, trend, sell";
-  }
-
-  res.json({ reply: response });
-});
-app.post("/login", (req, res) => {
-  const { userId } = req.body;
-
-  if (!userId) {
-    return res.json({ error: "UserId required" });
-  }
-
-  // create user if not exists
-  getUser(userId);
-
-  res.json({
-    message: "Login successful",
-    userId: userId
+  user.history.push({
+    product: product.name,
+    result,
+    date: new Date()
   });
+
+  user.usage += 1;
+
+  db.users[username] = user;
+  saveDB(db);
+
+  res.json({ reply: result });
+});
+
+// HISTORY
+app.get("/history", (req, res) => {
+  const { username } = req.query;
+  const user = getUser(username);
+
+  res.json(user.history);
+});
+
+// UPGRADE
+app.post("/upgrade", (req, res) => {
+  const { username } = req.body;
+
+  const db = getDB();
+  const user = getUser(username);
+
+  user.plan = "pro";
+
+  db.users[username] = user;
+  saveDB(db);
+
+  res.json({ message: "Upgraded to PRO" });
 });
 
 // ======================
-  console.log("Server running 🚀");
-
-const PORT = process.env.PORT || 3000;
-
-app.listen(PORT, "0.0.0.0", () => {
-  console.log("Server running on port " + PORT);
+app.listen(3000, () => {
+  console.log("Server running on port 3000 🚀");
 });
