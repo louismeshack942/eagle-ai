@@ -40,140 +40,158 @@
 <hr>
 
 <h2>Upgrade</h2>
-async function upgrade(){
-  try {
-    const confirmPay = confirm("Upgrade to PRO for $9/month?");
-    if (!confirmPay) return;
+<button onclick="upgrade()">Upgrade to PRO</button>
 
-    const r = await fetch(API + "/upgrade", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        userId:getUserId()
-      })
-    });
-
-    const d = await r.json();
-
-    if (d.error) {
-      alert(d.error);
-    } else {
-      alert("✅ Payment successful! You are now PRO");
-    }
-
-  } catch (err) {
-    alert("Upgrade error: " + err.message);
-  }
-}
-
-
-  <script>
+<script>
 
 const API = "http://192.168.100.251:3000"; // keep your IP
 
 let currentUser = "";
 
-// LOGIN
-async function login(){
-  try {
-    console.log("Login clicked");
-
-    const id = document.getElementById("userId").value;
-
-    const r = await fetch(API + "/login", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({ userId:id })
-    });
-
-    const d = await r.json();
-
-    currentUser = d.userId;
-    status.innerText = "Logged in as: " + currentUser;
-
-  } catch (err) {
-    alert("Login error: " + err.message);
-  }
-}
+class MissingUserError extends Error {}
 
 function getUserId(){
   if (!currentUser) {
-    alert("Please login first");
-    throw new Error("No user");
+    throw new MissingUserError("Please login first");
   }
   return currentUser;
+}
+
+// Surfaces failures instead of letting them disappear: network errors, non-2xx
+// responses, non-JSON bodies and `{ error }` payloads all reject with a message.
+async function request(path, options){
+  let response;
+
+  try {
+    response = await fetch(API + path, options);
+  } catch (err) {
+    throw new Error("Could not reach the server at " + API + ": " + err.message, { cause: err });
+  }
+
+  const body = await response.text();
+
+  let data = null;
+  if (body) {
+    try {
+      data = JSON.parse(body);
+    } catch (err) {
+      throw new Error(
+        "Server returned a non-JSON response (HTTP " + response.status + "): " + body.slice(0, 200),
+        { cause: err }
+      );
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error((data && data.error) || "Request failed with HTTP " + response.status);
+  }
+
+  if (data && data.error) {
+    throw new Error(data.error);
+  }
+
+  return data;
+}
+
+function postJSON(path, payload){
+  return request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+}
+
+function reportError(action, err){
+  console.error(action + " failed:", err);
+  alert(err instanceof MissingUserError ? err.message : action + " error: " + err.message);
+}
+
+// LOGIN
+async function login(){
+  try {
+    const username = document.getElementById("userId").value.trim();
+
+    if (!username) {
+      alert("Please enter a username");
+      return;
+    }
+
+    const data = await postJSON("/login", { username });
+
+    currentUser = data.username || username;
+    status.innerText = "Logged in as: " + currentUser;
+
+  } catch (err) {
+    currentUser = "";
+    status.innerText = "Not logged in";
+    reportError("Login", err);
+  }
 }
 
 // ADD PRODUCT
 async function add(){
   try {
-    await fetch(API + "/add-product", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        userId:getUserId(),
-        name:name.value,
-        price:price.value,
-        description:desc.value
-      })
+    await postJSON("/add-product", {
+      username: getUserId(),
+      name: name.value,
+      price: price.value,
+      description: desc.value
     });
 
     alert("Product added");
 
   } catch (err) {
-    alert("Add error: " + err.message);
+    reportError("Add product", err);
   }
 }
 
 // LOAD PRODUCTS
 async function load(){
   try {
-    const r = await fetch(API + "/products?userId=" + getUserId());
-    const d = await r.json();
-    products.innerText = JSON.stringify(d,null,2);
+    const data = await request("/products?username=" + encodeURIComponent(getUserId()));
+    products.innerText = JSON.stringify(data, null, 2);
 
   } catch (err) {
-    alert("Load error: " + err.message);
+    reportError("Load products", err);
   }
 }
 
 // CHAT
 async function chat(){
   try {
-    const r = await fetch(API + "/chat", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        userId:getUserId(),
-        message:msg.value
-      })
+    const data = await postJSON("/chat", {
+      username: getUserId(),
+      message: msg.value
     });
 
-    const d = await r.json();
-    reply.innerText = d.reply;
+    reply.innerText = data.reply;
 
   } catch (err) {
-    alert("Chat error: " + err.message);
+    reply.innerText = "";
+    reportError("Chat", err);
   }
 }
 
 // UPGRADE
 async function upgrade(){
   try {
-    await fetch(API + "/upgrade", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        userId:getUserId()
-      })
-    });
+    const username = getUserId();
 
-    alert("Upgraded to PRO");
+    if (!confirm("Upgrade to PRO for $9/month?")) return;
+
+    await postJSON("/upgrade", { username });
+
+    alert("✅ Payment successful! You are now PRO");
 
   } catch (err) {
-    alert("Upgrade error: " + err.message);
+    reportError("Upgrade", err);
   }
 }
 
+window.addEventListener("unhandledrejection", (event) => {
+  console.error("Unhandled promise rejection:", event.reason);
+});
+
 </script>
-<html>
+</body>
+</html>
