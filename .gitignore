@@ -1,1 +1,6 @@
 .env
+.env.*
+!.env.example
+node_modules/
+eagle-db.json
+eagle-db.json.*.tmp

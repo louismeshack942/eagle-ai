@@ -11,6 +11,8 @@
 <h2>Login</h2>
 <input id="userId" placeholder="Enter username" style="width:100%;padding:8px">
 <br><br>
+<input id="password" type="password" placeholder="Enter password" style="width:100%;padding:8px">
+<br><br>
 <button onclick="login()">Login</button>
 
 <p id="status"></p>
@@ -37,88 +39,64 @@
 
 <pre id="reply"></pre>
 
-<hr>
+  <script>
 
-<h2>Upgrade</h2>
-async function upgrade(){
+// Set to the API origin when the dashboard is not served by the API itself.
+const API = "http://localhost:3000";
+
+let token = "";
+
+function authHeaders(){
+  if (!token) {
+    alert("Please login first");
+    throw new Error("Not authenticated");
+  }
+  return { "Content-Type":"application/json", "Authorization":"Bearer " + token };
+}
+
+// LOGIN
+async function login(){
   try {
-    const confirmPay = confirm("Upgrade to PRO for $9/month?");
-    if (!confirmPay) return;
-
-    const r = await fetch(API + "/upgrade", {
+    const r = await fetch(API + "/login", {
       method:"POST",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({
-        userId:getUserId()
+        username:document.getElementById("userId").value,
+        password:document.getElementById("password").value
       })
     });
 
     const d = await r.json();
 
-    if (d.error) {
-      alert(d.error);
-    } else {
-      alert("✅ Payment successful! You are now PRO");
+    if (!r.ok) {
+      alert(d.error || "Login failed");
+      return;
     }
 
-  } catch (err) {
-    alert("Upgrade error: " + err.message);
-  }
-}
-
-
-  <script>
-
-const API = "http://192.168.100.251:3000"; // keep your IP
-
-let currentUser = "";
-
-// LOGIN
-async function login(){
-  try {
-    console.log("Login clicked");
-
-    const id = document.getElementById("userId").value;
-
-    const r = await fetch(API + "/login", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({ userId:id })
-    });
-
-    const d = await r.json();
-
-    currentUser = d.userId;
-    status.innerText = "Logged in as: " + currentUser;
+    token = d.token;
+    document.getElementById("password").value = "";
+    document.getElementById("status").innerText = "Logged in as: " + d.user.username;
 
   } catch (err) {
     alert("Login error: " + err.message);
   }
 }
 
-function getUserId(){
-  if (!currentUser) {
-    alert("Please login first");
-    throw new Error("No user");
-  }
-  return currentUser;
-}
-
 // ADD PRODUCT
 async function add(){
   try {
-    await fetch(API + "/add-product", {
+    const r = await fetch(API + "/add-product", {
       method:"POST",
-      headers:{"Content-Type":"application/json"},
+      headers:authHeaders(),
       body:JSON.stringify({
-        userId:getUserId(),
-        name:name.value,
-        price:price.value,
-        description:desc.value
+        name:document.getElementById("name").value,
+        price:document.getElementById("price").value,
+        description:document.getElementById("desc").value
       })
     });
 
-    alert("Product added");
+    const d = await r.json();
+    alert(r.ok ? "Product added" : (d.error || "Add failed"));
 
   } catch (err) {
     alert("Add error: " + err.message);
@@ -128,9 +106,9 @@ async function add(){
 // LOAD PRODUCTS
 async function load(){
   try {
-    const r = await fetch(API + "/products?userId=" + getUserId());
+    const r = await fetch(API + "/products", { headers:authHeaders() });
     const d = await r.json();
-    products.innerText = JSON.stringify(d,null,2);
+    document.getElementById("products").innerText = JSON.stringify(d,null,2);
 
   } catch (err) {
     alert("Load error: " + err.message);
@@ -142,38 +120,18 @@ async function chat(){
   try {
     const r = await fetch(API + "/chat", {
       method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        userId:getUserId(),
-        message:msg.value
-      })
+      headers:authHeaders(),
+      body:JSON.stringify({ message:document.getElementById("msg").value })
     });
 
     const d = await r.json();
-    reply.innerText = d.reply;
+    document.getElementById("reply").innerText = d.reply || d.error;
 
   } catch (err) {
     alert("Chat error: " + err.message);
   }
 }
 
-// UPGRADE
-async function upgrade(){
-  try {
-    await fetch(API + "/upgrade", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        userId:getUserId()
-      })
-    });
-
-    alert("Upgraded to PRO");
-
-  } catch (err) {
-    alert("Upgrade error: " + err.message);
-  }
-}
-
 </script>
-<html>
+</body>
+</html>
