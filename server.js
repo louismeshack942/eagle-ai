@@ -3,7 +3,7 @@ import cors from "cors";
 import fs from "fs";
 import dotenv from "dotenv";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const app = express();
 app.use(cors());
@@ -12,28 +12,30 @@ app.use(express.json());
 // ======================
 // DATABASE
 // ======================
-const DB_FILE = "./eagle-db.json";
-
-if (!fs.existsSync(DB_FILE)) {
-  fs.writeFileSync(DB_FILE, JSON.stringify({ users: {} }, null, 2));
+function dbFile() {
+  return process.env.EAGLE_DB_FILE || "./eagle-db.json";
 }
 
-function getDB() {
+if (!fs.existsSync(dbFile())) {
+  fs.writeFileSync(dbFile(), JSON.stringify({ users: {} }, null, 2));
+}
+
+export function getDB() {
   try {
-    return JSON.parse(fs.readFileSync(DB_FILE));
+    return JSON.parse(fs.readFileSync(dbFile()));
   } catch {
     return { users: {} };
   }
 }
 
-function saveDB(db) {
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+export function saveDB(db) {
+  fs.writeFileSync(dbFile(), JSON.stringify(db, null, 2));
 }
 
 // ======================
 // USER SYSTEM
 // ======================
-function getUser(username) {
+export function getUser(username) {
   const db = getDB();
 
   if (!db.users[username]) {
@@ -52,7 +54,7 @@ function getUser(username) {
 // ======================
 // PRODUCT ENGINE (OFFLINE SMART)
 // ======================
-function getWinningProduct() {
+export function getWinningProduct() {
   const products = [
     { name: "Portable Neck Fan", price: 8 },
     { name: "LED Motion Sensor Light", price: 6 },
@@ -67,7 +69,7 @@ function getWinningProduct() {
 // ======================
 // AI ENGINE (FULL BUSINESS GENERATOR)
 // ======================
-function generateAI(product) {
+export function generateAI(product) {
   const cost = product.price;
   const sell = (cost * 4).toFixed(2);
 
@@ -264,6 +266,10 @@ app.post("/upgrade", (req, res) => {
 });
 
 // ======================
-app.listen(3000, () => {
-  console.log("Server running on port 3000 🚀");
-});
+if (process.env.NODE_ENV !== "test") {
+  app.listen(3000, () => {
+    console.log("Server running on port 3000 🚀");
+  });
+}
+
+export default app;
