@@ -40,32 +40,7 @@
 <hr>
 
 <h2>Upgrade</h2>
-async function upgrade(){
-  try {
-    const confirmPay = confirm("Upgrade to PRO for $9/month?");
-    if (!confirmPay) return;
-
-    const r = await fetch(API + "/upgrade", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        userId:getUserId()
-      })
-    });
-
-    const d = await r.json();
-
-    if (d.error) {
-      alert(d.error);
-    } else {
-      alert("✅ Payment successful! You are now PRO");
-    }
-
-  } catch (err) {
-    alert("Upgrade error: " + err.message);
-  }
-}
-
+<button onclick="upgrade()">Upgrade to PRO</button>
 
   <script>
 
@@ -73,27 +48,39 @@ const API = "http://192.168.100.251:3000"; // keep your IP
 
 let currentUser = "";
 
-// LOGIN
-async function login(){
+// Runs `action` and reports any failure as an alert prefixed with `label`.
+async function run(label, action){
   try {
-    console.log("Login clicked");
+    return await action();
+  } catch (err) {
+    alert(label + " error: " + err.message);
+  }
+}
 
+async function apiPost(path, body){
+  const r = await fetch(API + path, {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(body)
+  });
+  return r.json();
+}
+
+async function apiGet(path, params){
+  const query = new URLSearchParams(params).toString();
+  const r = await fetch(API + path + (query ? "?" + query : ""));
+  return r.json();
+}
+
+// LOGIN
+function login(){
+  return run("Login", async () => {
     const id = document.getElementById("userId").value;
-
-    const r = await fetch(API + "/login", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({ userId:id })
-    });
-
-    const d = await r.json();
+    const d = await apiPost("/login", { userId:id });
 
     currentUser = d.userId;
     status.innerText = "Logged in as: " + currentUser;
-
-  } catch (err) {
-    alert("Login error: " + err.message);
-  }
+  });
 }
 
 function getUserId(){
@@ -105,75 +92,51 @@ function getUserId(){
 }
 
 // ADD PRODUCT
-async function add(){
-  try {
-    await fetch(API + "/add-product", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        userId:getUserId(),
-        name:name.value,
-        price:price.value,
-        description:desc.value
-      })
+function add(){
+  return run("Add", async () => {
+    await apiPost("/add-product", {
+      userId:getUserId(),
+      name:name.value,
+      price:price.value,
+      description:desc.value
     });
 
     alert("Product added");
-
-  } catch (err) {
-    alert("Add error: " + err.message);
-  }
+  });
 }
 
 // LOAD PRODUCTS
-async function load(){
-  try {
-    const r = await fetch(API + "/products?userId=" + getUserId());
-    const d = await r.json();
+function load(){
+  return run("Load", async () => {
+    const d = await apiGet("/products", { userId:getUserId() });
     products.innerText = JSON.stringify(d,null,2);
-
-  } catch (err) {
-    alert("Load error: " + err.message);
-  }
+  });
 }
 
 // CHAT
-async function chat(){
-  try {
-    const r = await fetch(API + "/chat", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        userId:getUserId(),
-        message:msg.value
-      })
+function chat(){
+  return run("Chat", async () => {
+    const d = await apiPost("/chat", {
+      userId:getUserId(),
+      message:msg.value
     });
 
-    const d = await r.json();
     reply.innerText = d.reply;
-
-  } catch (err) {
-    alert("Chat error: " + err.message);
-  }
+  });
 }
 
 // UPGRADE
-async function upgrade(){
-  try {
-    await fetch(API + "/upgrade", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        userId:getUserId()
-      })
-    });
+function upgrade(){
+  return run("Upgrade", async () => {
+    if (!confirm("Upgrade to PRO for $9/month?")) return;
 
-    alert("Upgraded to PRO");
+    const d = await apiPost("/upgrade", { userId:getUserId() });
 
-  } catch (err) {
-    alert("Upgrade error: " + err.message);
-  }
+    alert(d.error || "✅ Payment successful! You are now PRO");
+  });
 }
 
 </script>
-<html>
+
+</body>
+</html>

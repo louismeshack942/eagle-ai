@@ -1,53 +1,13 @@
 import express from "express";
 import cors from "cors";
-import fs from "fs";
 import dotenv from "dotenv";
+import { getUser, updateUser } from "./db.js";
 
 dotenv.config();
 
 const app = express();
 app.use(cors());
 app.use(express.json());
-
-// ======================
-// DATABASE
-// ======================
-const DB_FILE = "./eagle-db.json";
-
-if (!fs.existsSync(DB_FILE)) {
-  fs.writeFileSync(DB_FILE, JSON.stringify({ users: {} }, null, 2));
-}
-
-function getDB() {
-  try {
-    return JSON.parse(fs.readFileSync(DB_FILE));
-  } catch {
-    return { users: {} };
-  }
-}
-
-function saveDB(db) {
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
-}
-
-// ======================
-// USER SYSTEM
-// ======================
-function getUser(username) {
-  const db = getDB();
-
-  if (!db.users[username]) {
-    db.users[username] = {
-      products: [],
-      history: [],
-      plan: "free",
-      usage: 0
-    };
-    saveDB(db);
-  }
-
-  return db.users[username];
-}
 
 // ======================
 // PRODUCT ENGINE (OFFLINE SMART)
@@ -186,18 +146,14 @@ app.post("/login", (req, res) => {
 app.post("/add-product", (req, res) => {
   const { username, name, price, description } = req.body;
 
-  const db = getDB();
-  const user = getUser(username);
-
-  user.products.push({
-    id: Date.now(),
-    name,
-    price,
-    description
+  updateUser(username, (user) => {
+    user.products.push({
+      id: Date.now(),
+      name,
+      price,
+      description
+    });
   });
-
-  db.users[username] = user;
-  saveDB(db);
 
   res.json({ message: "Product added" });
 });
@@ -214,7 +170,6 @@ app.get("/products", (req, res) => {
 app.post("/chat", (req, res) => {
   const { username } = req.body;
 
-  const db = getDB();
   const user = getUser(username);
 
   if (user.plan === "free" && user.usage >= 10) {
@@ -226,16 +181,15 @@ app.post("/chat", (req, res) => {
   const product = getWinningProduct();
   const result = generateAI(product);
 
-  user.history.push({
-    product: product.name,
-    result,
-    date: new Date()
+  updateUser(username, (u) => {
+    u.history.push({
+      product: product.name,
+      result,
+      date: new Date()
+    });
+
+    u.usage += 1;
   });
-
-  user.usage += 1;
-
-  db.users[username] = user;
-  saveDB(db);
 
   res.json({ reply: result });
 });
@@ -252,13 +206,9 @@ app.get("/history", (req, res) => {
 app.post("/upgrade", (req, res) => {
   const { username } = req.body;
 
-  const db = getDB();
-  const user = getUser(username);
-
-  user.plan = "pro";
-
-  db.users[username] = user;
-  saveDB(db);
+  updateUser(username, (user) => {
+    user.plan = "pro";
+  });
 
   res.json({ message: "Upgraded to PRO" });
 });
