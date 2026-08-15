@@ -1,7 +1,7 @@
 import express from "express";
 import cors from "cors";
-import fs from "fs";
 import dotenv from "dotenv";
+import { getDB, initDB, saveDB } from "./db.js";
 
 dotenv.config();
 
@@ -9,33 +9,33 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// ======================
-// DATABASE
-// ======================
-const DB_FILE = "./eagle-db.json";
+initDB();
 
-if (!fs.existsSync(DB_FILE)) {
-  fs.writeFileSync(DB_FILE, JSON.stringify({ users: {} }, null, 2));
-}
-
-function getDB() {
-  try {
-    return JSON.parse(fs.readFileSync(DB_FILE));
-  } catch {
-    return { users: {} };
+// ======================
+// ERRORS
+// ======================
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
   }
-}
-
-function saveDB(db) {
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
 }
 
 // ======================
 // USER SYSTEM
 // ======================
-function getUser(username) {
-  const db = getDB();
+function requireUsername(source) {
+  const username = source?.username ?? source?.userId;
 
+  if (typeof username !== "string" || username.trim() === "") {
+    throw new HttpError(400, "A non-empty \"username\" is required");
+  }
+
+  return username.trim();
+}
+
+function getUser(db, username) {
   if (!db.users[username]) {
     db.users[username] = {
       products: [],
@@ -43,7 +43,6 @@ function getUser(username) {
       plan: "free",
       usage: 0
     };
-    saveDB(db);
   }
 
   return db.users[username];
@@ -176,27 +175,39 @@ app.get("/", (req, res) => {
 
 // LOGIN
 app.post("/login", (req, res) => {
-  const { username } = req.body;
-  const user = getUser(username);
+  const username = requireUsername(req.body);
 
-  res.json({ message: "Login success", user });
+  const db = getDB();
+  const user = getUser(db, username);
+  saveDB(db);
+
+  res.json({ message: "Login success", username, user });
 });
 
 // ADD PRODUCT
 app.post("/add-product", (req, res) => {
-  const { username, name, price, description } = req.body;
+  const username = requireUsername(req.body);
+  const { name, price, description } = req.body ?? {};
+
+  if (typeof name !== "string" || name.trim() === "") {
+    throw new HttpError(400, "A non-empty product \"name\" is required");
+  }
+
+  const parsedPrice = Number(price);
+  if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+    throw new HttpError(400, "\"price\" must be a non-negative number");
+  }
 
   const db = getDB();
-  const user = getUser(username);
+  const user = getUser(db, username);
 
   user.products.push({
     id: Date.now(),
-    name,
-    price,
-    description
+    name: name.trim(),
+    price: parsedPrice,
+    description: typeof description === "string" ? description : ""
   });
 
-  db.users[username] = user;
   saveDB(db);
 
   res.json({ message: "Product added" });
@@ -204,18 +215,20 @@ app.post("/add-product", (req, res) => {
 
 // GET PRODUCTS
 app.get("/products", (req, res) => {
-  const { username } = req.query;
-  const user = getUser(username);
+  const username = requireUsername(req.query);
+
+  const db = getDB();
+  const user = getUser(db, username);
 
   res.json(user.products);
 });
 
 // AI CHAT
 app.post("/chat", (req, res) => {
-  const { username } = req.body;
+  const username = requireUsername(req.body);
 
   const db = getDB();
-  const user = getUser(username);
+  const user = getUser(db, username);
 
   if (user.plan === "free" && user.usage >= 10) {
     return res.json({
@@ -234,7 +247,6 @@ app.post("/chat", (req, res) => {
 
   user.usage += 1;
 
-  db.users[username] = user;
   saveDB(db);
 
   res.json({ reply: result });
@@ -242,28 +254,71 @@ app.post("/chat", (req, res) => {
 
 // HISTORY
 app.get("/history", (req, res) => {
-  const { username } = req.query;
-  const user = getUser(username);
+  const username = requireUsername(req.query);
+
+  const db = getDB();
+  const user = getUser(db, username);
 
   res.json(user.history);
 });
 
 // UPGRADE
 app.post("/upgrade", (req, res) => {
-  const { username } = req.body;
+  const username = requireUsername(req.body);
 
   const db = getDB();
-  const user = getUser(username);
+  const user = getUser(db, username);
 
   user.plan = "pro";
 
-  db.users[username] = user;
   saveDB(db);
 
   res.json({ message: "Upgraded to PRO" });
 });
 
 // ======================
-app.listen(3000, () => {
-  console.log("Server running on port 3000 🚀");
+// ERROR HANDLING
+// ======================
+app.use((req, res) => {
+  res.status(404).json({ error: `Unknown route ${req.method} ${req.path}` });
+});
+
+app.use((err, req, res, next) => {
+  const rawStatus = err instanceof HttpError ? err.status : err.status ?? err.statusCode;
+  const status = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599
+    ? rawStatus
+    : 500;
+
+  if (status >= 500) {
+    console.error(`Unhandled error on ${req.method} ${req.path}:`, err);
+  }
+
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  res.status(status).json({
+    error: status >= 500 ? "Internal server error" : err.message
+  });
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled promise rejection:", reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("Uncaught exception:", err);
+  process.exit(1);
+});
+
+// ======================
+const PORT = Number(process.env.PORT) || 3000;
+
+const server = app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT} 🚀`);
+});
+
+server.on("error", (err) => {
+  console.error(`Failed to start server on port ${PORT}:`, err);
+  process.exit(1);
 });
